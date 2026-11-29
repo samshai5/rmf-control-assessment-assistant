@@ -70,8 +70,7 @@ details summary{cursor:pointer}
 
 <script>
 // Pinned Pyodide version, loaded from jsDelivr.
-const PYODIDE_BASE = (new URLSearchParams(location.search).get("pyodide")) || "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/";
-
+const PYODIDE_BASE = "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/";
 const $ = (id) => document.getElementById(id);
 let pyodide, sampleSsp = "", outputs = {};
 
