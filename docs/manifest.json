@@ -1,0 +1,16 @@
+{
+  "package_files": [
+    "__init__.py",
+    "__main__.py",
+    "analysis.py",
+    "assess.py",
+    "cli.py",
+    "ids.py",
+    "models.py",
+    "oscal.py",
+    "poam.py",
+    "report.py",
+    "rules.py",
+    "ssp.py"
+  ]
+}

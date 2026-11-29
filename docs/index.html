@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RMF Control Assessment Assistant: live demo</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#1d2530;--muted:#5b6675;--line:#dde2e8;--accent:#2457c5;--accent-text:#fff;--code:#f0f2f5}
+@media (prefers-color-scheme:dark){:root{--bg:#12161c;--card:#1b212a;--text:#e6e9ee;--muted:#9aa5b4;--line:#2c3540;--accent:#7aa2f7;--accent-text:#0d1117;--code:#161b22}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:28px 16px 60px}
+h1{font-size:1.6rem;margin:0 0 6px}
+.lead{color:var(--muted);margin:0 0 6px;max-width:70ch}
+.lead a{color:var(--accent)}
+.banner{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:10px 14px;margin:16px 0;font-size:.9rem}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:14px}
+.panel h2{font-size:1rem;margin:0 0 8px}
+textarea{width:100%;height:340px;font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--code);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:9px 16px;cursor:pointer;background:var(--accent);color:var(--accent-text)}
+button.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
+button:disabled{opacity:.5;cursor:wait}
+label{color:var(--muted);font-size:.9rem}
+input[type=date]{font:inherit;background:var(--code);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+#status{color:var(--muted);font-size:.9rem}
+pre{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:10px;overflow-x:auto;font-size:13px;margin:0;white-space:pre-wrap}
+iframe{width:100%;height:900px;border:1px solid var(--line);border-radius:8px;background:#fff}
+details{margin-top:14px;color:var(--muted);font-size:.9rem}
+details summary{cursor:pointer}
+.err{color:#c62828}
+</style>
+</head>
+<body>
+<main>
+  <h1>RMF Control Assessment Assistant: live demo</h1>
+  <p class="lead">Edit the fictional System Security Plan below, press <b>Run assessment</b>, and the real Python tool checks it against a NIST SP 800-53 Rev 5 baseline selection and builds the findings, POA&amp;M and status report. It runs entirely in your browser (Python compiled to WebAssembly via Pyodide), so nothing is uploaded and no server or API key is involved.
+  <a href="https://github.com/samshai5/rmf-control-assessment-assistant">Source on GitHub</a>.</p>
+  <div class="banner">Fictional system and public NIST data only. This demo uses a 12-control illustrative baseline and the offline <b>mock</b> analyzer (heuristics, not an LLM). The CLI can use the Claude API with your own key.</div>
+
+  <div class="panel">
+    <h2>1. System Security Plan (Markdown)</h2>
+    <textarea id="ssp" spellcheck="false" aria-label="System Security Plan in Markdown">Loading sample SSP…</textarea>
+    <div class="row">
+      <button id="run" disabled>Run assessment</button>
+      <button id="reset" class="secondary" disabled>Reset to sample</button>
+      <label>As-of date <input type="date" id="asof" value="2026-11-25"></label>
+      <span id="status">Loading Python runtime (first load takes a few seconds)…</span>
+    </div>
+    <details><summary>Things to try</summary>
+      <ul>
+        <li>Change a status to <code>implemented</code> on a control that has no evidence line and see a new finding.</li>
+        <li>Delete an entire <code>## AC-3</code> section to trigger a missing-control finding.</li>
+        <li>Replace a statement with "We have a policy." and see it rated weak.</li>
+      </ul>
+    </details>
+  </div>
+
+  <div class="panel" id="out-summary" hidden>
+    <h2>2. Command-line output</h2>
+    <pre id="console"></pre>
+  </div>
+
+  <div class="panel" id="out-report" hidden>
+    <h2>3. Generated status report</h2>
+    <iframe id="report" title="Generated status report" sandbox></iframe>
+    <div class="row"><button id="dl-poam" class="secondary">Download poam.csv</button><button id="dl-findings" class="secondary">Download findings.csv</button></div>
+  </div>
+</main>
+
+<script>
+// Pinned Pyodide version, loaded from jsDelivr.
+const PYODIDE_BASE = (new URLSearchParams(location.search).get("pyodide")) || "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/";
+
+const $ = (id) => document.getElementById(id);
+let pyodide, sampleSsp = "", outputs = {};
+
+function setStatus(msg, isErr) { const s = $("status"); s.textContent = msg; s.className = isErr ? "err" : ""; }
+
+async function fetchText(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`Could not load ${url} (${r.status})`);
+  return r.text();
+}
+
+async function init() {
+  try {
+    sampleSsp = await fetchText("demo/sample_ssp.md");
+    $("ssp").value = sampleSsp;
+
+    await new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = PYODIDE_BASE + "pyodide.js";
+      s.onload = resolve; s.onerror = () => reject(new Error("Could not load the Python runtime (check your connection)."));
+      document.head.appendChild(s);
+    });
+    pyodide = await loadPyodide({ indexURL: PYODIDE_BASE });
+
+    const manifest = JSON.parse(await fetchText("manifest.json"));
+    pyodide.FS.mkdirTree("/app/rmf_assistant");
+    pyodide.FS.mkdirTree("/app/demo");
+    for (const name of manifest.package_files) {
+      pyodide.FS.writeFile(`/app/rmf_assistant/${name}`, await fetchText(`rmf_assistant/${name}`));
+    }
+    for (const name of ["demo_catalog.json", "demo_baseline.json"]) {
+      pyodide.FS.writeFile(`/app/demo/${name}`, await fetchText(`demo/${name}`));
+    }
+    pyodide.runPython(`
+import sys, io, contextlib, os
+sys.path.insert(0, "/app")
+os.chdir("/app")
+from rmf_assistant.cli import main
+
+def run_assessment(as_of):
+    buf, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
+        code = main(["--catalog", "demo/demo_catalog.json", "assess", "ssp.md",
+                     "--baseline", "demo/demo_baseline.json", "--as-of", as_of, "--out-dir", "output"])
+    return code, buf.getvalue() + err.getvalue()
+`);
+    $("run").disabled = false; $("reset").disabled = false;
+    setStatus("Ready.");
+  } catch (e) {
+    setStatus(e.message, true);
+  }
+}
+
+function readOut(name) { return pyodide.FS.readFile(`/app/output/${name}`, { encoding: "utf8" }); }
+
+async function run() {
+  $("run").disabled = true; setStatus("Running…");
+  try {
+    pyodide.FS.writeFile("/app/ssp.md", $("ssp").value);
+    const [code, text] = pyodide.globals.get("run_assessment")($("asof").value || "2026-11-25").toJs();
+    $("console").textContent = text;
+    $("out-summary").hidden = false;
+    if (code === 0) {
+      outputs = { "poam.csv": readOut("poam.csv"), "findings.csv": readOut("findings.csv") };
+      $("report").srcdoc = readOut("report.html");
+      $("out-report").hidden = false;
+      setStatus("Done.");
+      $("out-summary").scrollIntoView({ behavior: "smooth" });
+    } else {
+      $("out-report").hidden = true;
+      setStatus("The tool reported an error (see output below).", true);
+    }
+  } catch (e) {
+    setStatus(e.message, true);
+  } finally {
+    $("run").disabled = false;
+  }
+}
+
+function download(name) {
+  const url = URL.createObjectURL(new Blob([outputs[name]], { type: "text/csv" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
+  a.click(); URL.revokeObjectURL(url);
+}
+
+$("run").addEventListener("click", run);
+$("reset").addEventListener("click", () => { $("ssp").value = sampleSsp; });
+$("dl-poam").addEventListener("click", () => download("poam.csv"));
+$("dl-findings").addEventListener("click", () => download("findings.csv"));
+init();
+</script>
+</body>
+</html>

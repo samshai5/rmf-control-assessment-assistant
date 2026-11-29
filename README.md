@@ -9,6 +9,12 @@ status report.
 > Uses only public NIST data and a **fictional** system. Output is a review aid,
 > not an authorization decision; a human owns every conclusion.
 
+## Live demo
+
+**[Run it in your browser](https://samshai5.github.io/rmf-control-assessment-assistant/)**: edit the fictional SSP and the real tool
+re-runs the assessment client-side (Python via Pyodide/WebAssembly, mock analyzer, 12-control demo baseline).
+Source is in `docs/`; regenerate it after code changes with `python scripts/build_demo.py`.
+
 ## Try it in 60 seconds (offline, no API key)
 
 ```bash
