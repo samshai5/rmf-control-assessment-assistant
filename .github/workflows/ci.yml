@@ -1,0 +1,24 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+      - name: Demo smoke test
+        run: >
+          python -m rmf_assistant --catalog examples/demo_catalog.json
+          assess examples/sample_ssp.md --baseline examples/demo_baseline.json
+          --as-of 2026-11-25 --out-dir output

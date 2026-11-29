@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rmf-assistant"
+version = "0.2.0"
+description = "RMF Control Assessment Assistant: parse NIST 800-53 OSCAL, check SSPs, draft POA&Ms."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []          # the OSCAL parser is standard-library only
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+rmf = "rmf_assistant.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
